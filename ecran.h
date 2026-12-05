@@ -366,29 +366,44 @@ void dessineGraphique() {
   tracerHisto(histoPlateau, c(26, 158, 143));
 }
 
-// Temps restant, sous les températures, pendant une impression
-void dessineTempsRestant() {
-  spr.fillRect(0, 148, 320, 22, COUL_FOND());
-  if (!etat.ok || !imprimeOuPause()) return;
-  char d[24], v[40];
-  float t = tempsRestantSecondes();
-  if (t >= 0) {
-    formatteDuree(t, d, sizeof d);
-    snprintf(v, sizeof v, "Reste %s", d);
-  } else {
-    snprintf(v, sizeof v, "Reste --");
+// Barre de progression avec pourcentage, et temps restant à droite pendant une impression
+void dessineProgression() {
+  spr.fillRect(0, 146, 320, 24, COUL_FOND());
+  if (!etat.ok) return;
+  const int x = 8, y = 150, larg = 190, haut = 18;
+  spr.drawRoundRect(x, y, larg, haut, 5, c(45, 51, 61));
+  spr.fillRoundRect(x + 1, y + 1, larg - 2, haut - 2, 4, COUL_FOND());
+  int rempli = (int)(etat.progres * (larg - 2) / 100.0f);
+  if (rempli < 0) rempli = 0;
+  if (rempli > larg - 2) rempli = larg - 2;
+  if (rempli > 0) spr.fillRoundRect(x + 1, y + 1, rempli, haut - 2, 4, c(51, 221, 34));
+  char pct[8];
+  snprintf(pct, sizeof pct, "%d%%", (int)(etat.progres + 0.5f));
+  spr.setTextSize(1.0f);
+  spr.setTextColor(TFT_WHITE);
+  spr.setCursor(x + (larg - spr.textWidth(pct)) / 2, y + 4);
+  spr.print(pct);
+  if (imprimeOuPause()) {
+    char d[24], v[40];
+    float t = tempsRestantSecondes();
+    if (t >= 0) {
+      formatteDuree(t, d, sizeof d);
+      snprintf(v, sizeof v, "Reste %s", d);
+    } else {
+      snprintf(v, sizeof v, "Reste --");
+    }
+    spr.setTextColor(c(156, 204, 60), COUL_FOND());
+    spr.setTextSize(1.2f);
+    spr.setCursor(312 - spr.textWidth(v), y + 2);
+    spr.print(v);
   }
-  spr.setTextColor(c(156, 204, 60), COUL_FOND());
-  spr.setTextSize(1.2f);
-  spr.setCursor(312 - spr.textWidth(v), 152);
-  spr.print(v);
 }
 
 void rafraichirMenu() {
   dessineBarreStatut();
   dessineTitreMenu();
   dessineTemperatures();
-  dessineTempsRestant();
+  dessineProgression();
   dessineGraphique();
 }
 
