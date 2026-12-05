@@ -260,6 +260,14 @@ void ligneValeur(int y, const char* nom, const char* valeur) {
 
 // ---------- Barre de statut et accueil ----------
 
+// Durée lisible : "< 1 min", "42 min" ou "1 h 05 min"
+void formatteDuree(float secondes, char* out, size_t n) {
+  int m = (int)(secondes / 60.0f + 0.5f);
+  if (m < 1) snprintf(out, n, "< 1 min");
+  else if (m < 60) snprintf(out, n, "%d min", m);
+  else snprintf(out, n, "%d h %02d min", m / 60, m % 60);
+}
+
 void dessineBarreStatut() {
   spr.fillRect(0, 0, 320, 26, COUL_BARRE());
   spr.setTextSize(1.1f);
@@ -358,10 +366,29 @@ void dessineGraphique() {
   tracerHisto(histoPlateau, c(26, 158, 143));
 }
 
+// Temps restant, sous les températures, pendant une impression
+void dessineTempsRestant() {
+  spr.fillRect(0, 148, 320, 22, COUL_FOND());
+  if (!etat.ok || !imprimeOuPause()) return;
+  char d[24], v[40];
+  float t = tempsRestantSecondes();
+  if (t >= 0) {
+    formatteDuree(t, d, sizeof d);
+    snprintf(v, sizeof v, "Reste %s", d);
+  } else {
+    snprintf(v, sizeof v, "Reste --");
+  }
+  spr.setTextColor(c(156, 204, 60), COUL_FOND());
+  spr.setTextSize(1.2f);
+  spr.setCursor(312 - spr.textWidth(v), 152);
+  spr.print(v);
+}
+
 void rafraichirMenu() {
   dessineBarreStatut();
   dessineTitreMenu();
   dessineTemperatures();
+  dessineTempsRestant();
   dessineGraphique();
 }
 
@@ -548,29 +575,14 @@ void regleVentilateur() {
 
 // ---------- Print : état, Z offset, pause, reprise, annulation ----------
 
-// Durée lisible : "< 1 min", "42 min" ou "1 h 05 min"
-void formatteDuree(float secondes, char* out, size_t n) {
-  int m = (int)(secondes / 60.0f + 0.5f);
-  if (m < 1) snprintf(out, n, "< 1 min");
-  else if (m < 60) snprintf(out, n, "%d min", m);
-  else snprintf(out, n, "%d h %02d min", m / 60, m % 60);
-}
-
 void dessinePrintLignes() {
   spr.fillRect(0, 50, 320, 150, COUL_FOND());
   ligneValeur(60, "Etat", etat.etat[0] ? etat.etat : "--");
   char nom[24];
   snprintf(nom, sizeof nom, "%.22s", etat.fichier[0] ? etat.fichier : "--");
   ligneValeur(96, "Fichier", nom);
-  char v[40];
-  float restant = imprimeOuPause() ? tempsRestantSecondes() : -1;
-  if (restant >= 0) {
-    char duree[24];
-    formatteDuree(restant, duree, sizeof duree);
-    snprintf(v, sizeof v, "%d %% - reste %s", (int)(etat.progres + 0.5f), duree);
-  } else {
-    snprintf(v, sizeof v, "%d %%", (int)(etat.progres + 0.5f));
-  }
+  char v[16];
+  snprintf(v, sizeof v, "%d %%", (int)(etat.progres + 0.5f));
   ligneValeur(132, "Progres", v);
   spr.drawRoundRect(8, 170, 304, 18, 6, c(45, 51, 61));
   int larg = (int)(etat.progres * 302.0f / 100.0f);
