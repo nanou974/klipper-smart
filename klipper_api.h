@@ -8,6 +8,7 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <ctype.h>
 
 char wifiSsid[33] = "";
 char wifiPass[65] = "";
@@ -23,6 +24,9 @@ struct Etat {
   char etat[16] = "";       // print_stats.state : standby, printing, paused, complete, error...
   char fichier[48] = "";    // print_stats.filename
   float progres = 0;        // 0 à 100
+  float duree = 0;          // print_stats.print_duration, en s (pauses exclues)
+  float estimee = 0;        // estimated_time du fichier (métadonnées du slicer), en s
+  char fichierMeta[48] = ""; // fichier pour lequel estimee a été lu
 };
 Etat etat;
 
@@ -337,6 +341,60 @@ bool zOffsetAjuster(int cent) {
   return gcodeEnvoyer(s);
 }
 
+// Encode un nom de fichier pour une URL (les caractères sûrs restent tels quels)
+void urlEncoder(const char* src, char* dst, size_t n) {
+  size_t j = 0;
+  for (const char* q = src; *q && j + 4 < n; q++) {
+    unsigned char c = (unsigned char)*q;
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      dst[j++] = (char)c;
+    } else {
+      j += snprintf(dst + j, n - j, "%%%02X", c);
+    }
+  }
+  dst[j] = 0;
+}
+
+// Lit la durée estimée par le slicer pour le fichier en cours (métadonnées Moonraker)
+void fichierMetadonnees() {
+  strcpy(etat.fichierMeta, etat.fichier);  // une seule lecture par fichier
+  etat.estimee = 0;
+  if (imprimanteIp[0] == 0 || etat.fichier[0] == 0) return;
+  char enc[128];
+  urlEncoder(etat.fichier, enc, sizeof enc);
+  char url[220];
+  snprintf(url, sizeof url, "http://%s/server/files/metadata?filename=%s", imprimanteIp, enc);
+  HTTPClient http;
+  http.setTimeout(1500);
+  http.begin(url);
+  int code = http.GET();
+  String corps = (code == 200) ? http.getString() : String();
+  http.end();
+  if (corps.length() == 0) return;
+  const char* debut = corps.c_str();
+  const char* fin = debut + corps.length();
+  const char *o, *f;
+  if (objetDans(debut, fin, "result", &o, &f)) {
+    etat.estimee = nombreDans(o, f, "estimated_time");
+  }
+}
+
+// Temps restant en secondes, ou -1 si inconnu.
+// Priorité à la progression réelle (durée écoulée x reste / avancement),
+// sinon durée estimée par le slicer moins la durée déjà écoulée.
+float tempsRestantSecondes() {
+  float p = etat.progres / 100.0f;
+  if (etat.duree > 0 && p >= 0.02f) {
+    float r = etat.duree * (1.0f - p) / p;
+    return r > 0 ? r : 0;
+  }
+  if (etat.estimee > 0) {
+    float r = etat.estimee - etat.duree;
+    return r > 0 ? r : 0;
+  }
+  return -1;
+}
+
 // Interroge Moonraker et met à jour etat. Renvoie true si la lecture a réussi.
 bool moonrakerLire() {
   if (!wifiOk() || imprimanteIp[0] == 0) {
@@ -387,6 +445,10 @@ bool moonrakerLire() {
   if (objetDans(debut, fin, "print_stats", &o, &f)) {
     texteDans(o, f, "state", etat.etat, sizeof etat.etat);
     texteDans(o, f, "filename", etat.fichier, sizeof etat.fichier);
+    etat.duree = nombreDans(o, f, "print_duration");
+  }
+  if (etat.fichier[0] && strcmp(etat.fichier, etat.fichierMeta) != 0) {
+    fichierMetadonnees();
   }
   if (objetDans(debut, fin, "display_status", &o, &f)) {
     etat.progres = nombreDans(o, f, "progress") * 100.0f;
