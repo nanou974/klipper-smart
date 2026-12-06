@@ -209,7 +209,7 @@ int fichiersLister(char noms[][48], int max) {
   static double dates[64];
   int nbTous = 0;
   {
-    char url[96];
+    char url[192];
     snprintf(url, sizeof url, "http://%s/server/files/list", imprimanteIp);
     HTTPClient http;
     http.setTimeout(3000);
@@ -406,7 +406,7 @@ bool moonrakerLire() {
     etat.ok = false;
     return false;
   }
-  char url[96];
+  char url[192];
   snprintf(url, sizeof url,
            "http://%s/printer/objects/query?extruder&heater_bed&toolhead&print_stats&display_status&virtual_sdcard",
            imprimanteIp);
