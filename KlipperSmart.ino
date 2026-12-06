@@ -22,7 +22,7 @@ bool otaActif = false;
 void otaDemarrer() {
   if (otaActif || !wifiOk()) return;
   ArduinoOTA.setHostname("klipper-smart");
-  ArduinoOTA.setPassword("Kl1pperSmart");
+  ArduinoOTA.setPassword("080900");
   ArduinoOTA.begin();
   otaActif = true;
 }
