@@ -29,6 +29,7 @@ struct Etat {
   char fichierMeta[48] = ""; // fichier pour lequel estimee a été lu
 };
 Etat etat;
+unsigned long metaEssaiMs = 0;  // dernier essai de lecture des métadonnées
 
 // Historique des températures pour le graphique (un point toutes les 2 s)
 const int NB_HISTO = 30;
@@ -359,6 +360,7 @@ void urlEncoder(const char* src, char* dst, size_t n) {
 void fichierMetadonnees() {
   strcpy(etat.fichierMeta, etat.fichier);  // une seule lecture par fichier
   etat.estimee = 0;
+  metaEssaiMs = millis();
   if (imprimanteIp[0] == 0 || etat.fichier[0] == 0) return;
   char enc[128];
   urlEncoder(etat.fichier, enc, sizeof enc);
@@ -392,6 +394,9 @@ float tempsRestantSecondes() {
     float r = etat.estimee - etat.duree;
     return r > 0 ? r : 0;
   }
+  if (etat.duree > 0 && p > 0) {  // début d'impression : estimation peu fiable
+    return etat.duree * (1.0f - p) / p;
+  }
   return -1;
 }
 
@@ -403,7 +408,7 @@ bool moonrakerLire() {
   }
   char url[96];
   snprintf(url, sizeof url,
-           "http://%s/printer/objects/query?extruder&heater_bed&toolhead&print_stats&display_status",
+           "http://%s/printer/objects/query?extruder&heater_bed&toolhead&print_stats&display_status&virtual_sdcard",
            imprimanteIp);
   HTTPClient http;
   http.setTimeout(1500);
@@ -447,11 +452,18 @@ bool moonrakerLire() {
     texteDans(o, f, "filename", etat.fichier, sizeof etat.fichier);
     etat.duree = nombreDans(o, f, "print_duration");
   }
-  if (etat.fichier[0] && strcmp(etat.fichier, etat.fichierMeta) != 0) {
+  // Lecture des métadonnées : au changement de fichier, puis réessai toutes les 30 s si elle a échoué
+  if (etat.fichier[0] && (strcmp(etat.fichier, etat.fichierMeta) != 0 ||
+                          (etat.estimee <= 0 && millis() - metaEssaiMs > 30000UL))) {
     fichierMetadonnees();
   }
   if (objetDans(debut, fin, "display_status", &o, &f)) {
     etat.progres = nombreDans(o, f, "progress") * 100.0f;
+  }
+  // Avancement réel dans le fichier : plus fiable que display_status (qui dépend du M73 du slicer)
+  if (objetDans(debut, fin, "virtual_sdcard", &o, &f)) {
+    float sd = nombreDans(o, f, "progress") * 100.0f;
+    if (sd > 0 || etat.progres <= 0) etat.progres = sd;
   }
 
   histoBuse[histoPos] = etat.extT;
